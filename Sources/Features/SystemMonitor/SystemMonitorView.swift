@@ -1,47 +1,49 @@
 import SwiftUI
 
 struct SystemMonitorView: View {
+    static let cornerRadius: CGFloat = 16
     @ObservedObject var viewModel: SystemMonitorViewModel
 
     let openCachesAction: () -> Void
+    var arrowCenterX: CGFloat?
 
     var body: some View {
         let snapshot = viewModel.snapshot
+        let panelShape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+        let fill = Color(nsColor: .windowBackgroundColor)
+        let border = Color(nsColor: .separatorColor)
 
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 14) {
             header
             metricGrid(snapshot: snapshot)
+            Divider()
             footer
         }
-        .padding(22)
-        .frame(width: 560, height: 388)
-        .background(.regularMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color(nsColor: .separatorColor).opacity(0.65), lineWidth: 1)
+        .padding(20)
+        .frame(width: 520)
+        .fixedSize(horizontal: false, vertical: true)
+        .background {
+            panelShape.fill(fill)
+                .overlay { panelShape.strokeBorder(border, lineWidth: 1) }
+                .padding(.top, arrowCenterX == nil ? 0 : CalendarPopoverMetrics.arrowHeight - CalendarPopoverMetrics.arrowBodyOverlap)
         }
-        .shadow(color: .black.opacity(0.22), radius: 24, y: 12)
-        .task {
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 2_000_000_000)
-                guard !Task.isCancelled else { return }
-                viewModel.refresh()
+        .overlay(alignment: .topLeading) {
+            if let arrowCenterX {
+                CalendarPopoverArrowShape().fill(fill)
+                    .overlay { CalendarPopoverArrowStrokeShape().stroke(border, lineWidth: 1) }
+                    .frame(width: CalendarPopoverMetrics.arrowWidth, height: CalendarPopoverMetrics.arrowHeight)
+                    .offset(x: arrowCenterX - CalendarPopoverMetrics.arrowWidth / 2)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
         }
     }
 
     private var header: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("系统监控")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(Color(nsColor: .labelColor))
-
-                Text("实时查看这台 Mac 的运行状态")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color(nsColor: .secondaryLabelColor))
-            }
+        HStack {
+            Text("系统监控")
+                .font(.system(size: 22, weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
 
             Spacer()
 
@@ -50,24 +52,23 @@ struct SystemMonitorView: View {
             } label: {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: 13, weight: .semibold))
-                    .frame(width: 30, height: 30)
+                    .frame(width: 24, height: 24)
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
             .help("刷新")
             .accessibilityLabel("刷新系统状态")
         }
-        .padding(.bottom, 18)
     }
 
     private func metricGrid(snapshot: SystemMonitorSnapshot) -> some View {
         LazyVGrid(
-            columns: [GridItem(.flexible()), GridItem(.flexible())],
+            columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())],
             spacing: 12
         ) {
             MetricCard(
                 title: "处理器",
-                value: percentage(snapshot.cpuUsage),
+                value: snapshot.cpuUsage.map(percentage) ?? "—",
                 detail: "当前总占用",
                 systemImage: "cpu",
                 tint: .blue,
@@ -103,18 +104,19 @@ struct SystemMonitorView: View {
     private var footer: some View {
         HStack {
             Label("数据每 2 秒刷新", systemImage: "waveform.path.ecg")
-                .font(.system(size: 11))
-                .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
 
             Spacer()
 
-            Button("在 Finder 中查看缓存") {
+            Button {
                 openCachesAction()
+            } label: {
+                Label("在 Finder 中查看缓存", systemImage: "folder")
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
         }
-        .padding(.top, 18)
     }
 
     private func percentage(_ value: Double) -> String {
@@ -146,6 +148,8 @@ private struct MetricCard: View {
     let progress: Double?
 
     var body: some View {
+        let cardShape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: systemImage)
@@ -153,37 +157,45 @@ private struct MetricCard: View {
                     .foregroundStyle(tint)
                     .frame(width: 25, height: 25)
                     .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 7))
+                    .accessibilityHidden(true)
 
                 Text(title)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+                    .font(.system(size: 13, weight: .medium))
             }
 
-            Text(value)
-                .font(.system(size: 25, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(Color(nsColor: .labelColor))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(value)
+                    .font(.system(size: 28, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
 
-            Text(detail)
-                .font(.system(size: 11))
-                .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
-                .lineLimit(1)
-
-            if let progress {
-                ProgressView(value: progress)
-                    .tint(tint)
-            } else {
-                Color.clear.frame(height: 4)
+                Text(detail)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
+
+            GeometryReader { geometry in
+                if let progress {
+                    Capsule()
+                        .fill(tint.opacity(0.14))
+                        .overlay(alignment: .leading) {
+                            Capsule()
+                                .fill(tint)
+                                .frame(width: geometry.size.width * min(max(progress, 0), 1))
+                        }
+                }
+            }
+            .frame(height: 5)
+            .accessibilityHidden(true)
         }
-        .padding(15)
-        .frame(maxWidth: .infinity, minHeight: 122, alignment: .leading)
-        .background(Color(nsColor: .controlBackgroundColor).opacity(0.72), in: RoundedRectangle(cornerRadius: 12))
+        .padding(14)
+        .frame(maxWidth: .infinity, minHeight: 136, alignment: .topLeading)
+        .background(Color(nsColor: .controlBackgroundColor), in: cardShape)
         .overlay {
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(Color(nsColor: .separatorColor).opacity(0.55), lineWidth: 1)
+            cardShape.strokeBorder(Color(nsColor: .separatorColor).opacity(0.55), lineWidth: 1)
         }
+        .accessibilityElement(children: .combine)
     }
 }

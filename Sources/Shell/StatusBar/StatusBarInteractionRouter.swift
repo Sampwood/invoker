@@ -3,16 +3,17 @@ import AppKit
 enum StatusBarInteractionAction: Equatable {
     case toggleCalendar
     case showMenu
+    case toggleSystemMonitor
     case ignore
 }
 
 enum StatusBarInteractionRouter {
-    static func action(for eventType: NSEvent.EventType) -> StatusBarInteractionAction {
+    static func action(for eventType: NSEvent.EventType, overDeer: Bool) -> StatusBarInteractionAction {
         switch eventType {
         case .leftMouseUp:
-            return .toggleCalendar
+            return overDeer ? .toggleSystemMonitor : .toggleCalendar
         case .rightMouseUp:
-            return .showMenu
+            return overDeer ? .ignore : .showMenu
         default:
             return .ignore
         }

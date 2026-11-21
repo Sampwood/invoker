@@ -12,25 +12,19 @@ enum CalendarPopoverPresentationGeometry {
     static func layout(
         buttonRectOnScreen: CGRect,
         screenFrame: CGRect,
-        panelSize: CGSize
+        panelSize: CGSize,
+        shadowPadding: CGFloat = CalendarPopoverMetrics.shadowPadding,
+        arrowHorizontalMargin: CGFloat = CalendarPopoverMetrics.arrowHorizontalMargin
     ) -> CalendarPopoverPresentationLayout {
-        let preferredBodyX = buttonRectOnScreen.midX - CalendarPopoverMetrics.panelWidth / 2
+        let bodyWidth = panelSize.width - 2 * shadowPadding
+        let preferredBodyX = buttonRectOnScreen.midX - bodyWidth / 2
         let minX = screenFrame.minX + horizontalMargin
-        let maxX = max(minX, screenFrame.maxX - CalendarPopoverMetrics.panelWidth - horizontalMargin)
+        let maxX = max(minX, screenFrame.maxX - bodyWidth - horizontalMargin)
         let bodyX = min(max(preferredBodyX, minX), maxX)
-        let x = bodyX - CalendarPopoverMetrics.shadowPadding
-        let y = buttonRectOnScreen.minY
-            - CalendarPopoverMetrics.panelHeight
-            - verticalOffset
-            - CalendarPopoverMetrics.shadowPadding
+        let x = bodyX - shadowPadding
+        let y = buttonRectOnScreen.minY - verticalOffset - panelSize.height + shadowPadding
         let preferredArrowCenterX = buttonRectOnScreen.midX - bodyX
-        let arrowCenterX = min(
-            max(preferredArrowCenterX, CalendarPopoverMetrics.arrowHorizontalMargin),
-            min(
-                CalendarPopoverMetrics.panelWidth - CalendarPopoverMetrics.arrowHorizontalMargin,
-                panelSize.width - CalendarPopoverMetrics.shadowPadding - CalendarPopoverMetrics.arrowHorizontalMargin
-            )
-        )
+        let arrowCenterX = min(max(preferredArrowCenterX, arrowHorizontalMargin), bodyWidth - arrowHorizontalMargin)
 
         return CalendarPopoverPresentationLayout(
             origin: CGPoint(x: x, y: y),

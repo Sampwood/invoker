@@ -1,8 +1,63 @@
 import AppKit
 
+// Each half has its own accessibility action and popover anchor. AppKit draws the single visible button.
+@MainActor
+final class StatusBarIconAnchor: NSAccessibilityElement, NSViewToolTipOwner {
+    weak var button: NSStatusBarButton?
+    private let edge: CGRectEdge
+    var toolTip: String
+    private let press: @MainActor @Sendable () -> Void
+
+    init(edge: CGRectEdge, toolTip: String, press: @escaping @MainActor @Sendable () -> Void) {
+        self.edge = edge
+        self.toolTip = toolTip
+        self.press = press
+        super.init()
+    }
+
+    var frame: NSRect {
+        guard let bounds = button?.bounds else { return .zero }
+        return bounds.divided(atDistance: bounds.width / 2, from: edge).slice
+    }
+
+    var screenRect: NSRect? {
+        guard let button, let window = button.window else { return nil }
+        return window.convertToScreen(button.convert(frame, to: nil))
+    }
+
+    var popoverRect: NSRect? {
+        guard let screenRect else { return nil }
+        let iconWidth = screenRect.width - CalendarStatusIconMetrics.iconSpacing / 2
+        return screenRect.divided(atDistance: iconWidth, from: edge).slice
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        MainActor.assumeIsolated(press)
+        return true
+    }
+
+    func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint,
+              userData: UnsafeMutableRawPointer?) -> String { toolTip }
+}
+
 @MainActor
 final class StatusBarController: NSObject {
     private let statusItem: NSStatusItem
+    private lazy var calendarIcon = StatusBarIconAnchor(edge: .minXEdge, toolTip: "Invoker Calendar") { [weak self] in
+        self?.toggleCalendar()
+    }
+    private lazy var cpuIcon: StatusBarIconAnchor = StatusBarIconAnchor(edge: .maxXEdge, toolTip: "CPU 正在采样") { [weak self] in
+        guard let self else { return }
+        showSystemMonitor(cpuIcon)
+    }
+    private let cpuSampler = CPUUsageSampler()
+    private var deerFrame = CPUDeerIcon.frames[CPUDeerGait.waiting.rawValue][0]
+    private var statusImages: [NSImage: NSImage] = [:]
+    private lazy var deerAnimator = CPUDeerAnimator { [weak self] frame in
+        guard let self else { return }
+        deerFrame = frame
+        statusItem.button?.image = statusImages[frame]
+    }
     private let popoverController: CalendarPopoverPanelController
     private let clipboardHistoryStore: ClipboardHistoryStore
     private let clipboardHistorySettings: ClipboardHistorySettingsStore
@@ -141,7 +196,9 @@ final class StatusBarController: NSObject {
     ) { [weak self] item in
         self?.pasteClipboardHistoryItem(item)
     }
-    private lazy var systemMonitorPanelController = SystemMonitorPanelController()
+    private lazy var systemMonitorPanelController = SystemMonitorPanelController(
+        cpuSampler: cpuSampler, toggleAnchor: cpuIcon
+    )
     private lazy var menuController = StatusBarMenuPanelController(
         translationAction: { [weak self] in
             self?.showManualTranslation()
@@ -174,7 +231,7 @@ final class StatusBarController: NSObject {
         translationProviderRegistry: TranslationProviderResolving,
         selectedTextReader: SelectedTextReading
     ) {
-        statusItem = NSStatusBar.system.statusItem(withLength: CalendarStatusIconMetrics.statusItemLength)
+        statusItem = NSStatusBar.system.statusItem(withLength: CalendarStatusIconMetrics.groupedWidth)
         popoverController = CalendarPopoverPanelController()
         let clipboardHistorySettings = ClipboardHistorySettingsStore()
         self.clipboardHistorySettings = clipboardHistorySettings
@@ -189,6 +246,15 @@ final class StatusBarController: NSObject {
         super.init()
 
         configureStatusItem()
+        cpuSampler.onSample = { [weak self] usage in
+            guard let self else { return }
+            deerAnimator.update(usage: usage)
+            let reading = cpuSampler.latestUsage.map { "CPU \(Int(($0 * 100).rounded()))%" } ?? "CPU 正在采样"
+            cpuIcon.toolTip = reading
+            cpuIcon.setAccessibilityValue(reading)
+            systemMonitorPanelController.refreshIfVisible()
+        }
+        cpuSampler.start()
         monitorStatusIconDateChanges()
         registerHotKey(translationHotKeyController, configuration: .selectionTranslation)
         registerHotKey(clipboardHistoryHotKeyController, configuration: .clipboardHistory)
@@ -196,7 +262,8 @@ final class StatusBarController: NSObject {
         clipboardHistoryStore.startMonitoring()
     }
 
-    func stopClipboardHistoryMonitoring() {
+    func stopMonitoring() {
+        cpuSampler.stop()
         clipboardHistoryStore.stopMonitoring()
     }
 
@@ -205,13 +272,33 @@ final class StatusBarController: NSObject {
             return
         }
 
-        statusItem.menu = nil
-        updateStatusIcon()
-        button.imagePosition = .imageOnly
+        for icon in [calendarIcon, cpuIcon] {
+            icon.button = button
+            icon.setAccessibilityParent(button)
+            icon.setAccessibilityRole(.button)
+        }
+        calendarIcon.setAccessibilityLabel("日历")
+        cpuIcon.setAccessibilityLabel("系统监控")
+        button.setAccessibilityRole(.group)
+        button.setAccessibilityLabel("Invoker")
+        button.setAccessibilityChildren([calendarIcon, cpuIcon])
         button.target = self
         button.action = #selector(handleStatusItemClick(_:))
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-        button.toolTip = "Invoker Calendar"
+        updateStatusIcon()
+        NotificationCenter.default.addObserver(self, selector: #selector(updateIconRegions(_:)),
+                                               name: NSView.frameDidChangeNotification, object: button)
+        button.postsFrameChangedNotifications = true
+        updateIconRegions()
+    }
+
+    @objc private func updateIconRegions(_ notification: Notification? = nil) {
+        guard let button = statusItem.button else { return }
+        button.removeAllToolTips()
+        for icon in [calendarIcon, cpuIcon] {
+            icon.setAccessibilityFrameInParentSpace(icon.frame)
+            button.addToolTip(icon.frame, owner: icon, userData: nil)
+        }
     }
 
     private func monitorStatusIconDateChanges() {
@@ -251,39 +338,44 @@ final class StatusBarController: NSObject {
     }
 
     private func updateStatusIcon() {
-        statusItem.button?.image = CalendarStatusIconRenderer.image(
-            for: Date(),
-            calendar: .autoupdatingCurrent
-        )
+        let dateIcon = CalendarStatusIconRenderer.image(for: Date(), calendar: .autoupdatingCurrent)
+        for frame in CPUDeerIcon.frames.joined() {
+            statusImages[frame] = CalendarStatusIconRenderer.groupedImage(calendar: dateIcon, deer: frame)
+        }
+        statusItem.button?.image = statusImages[deerFrame]
     }
 
     @objc private func handleStatusItemClick(_ sender: NSStatusBarButton) {
-        let eventType = NSApp.currentEvent?.type ?? .leftMouseUp
-
-        switch StatusBarInteractionRouter.action(for: eventType) {
+        guard let event = NSApp.currentEvent, let window = sender.window else { return }
+        let windowPoint = event.window === window ? event.locationInWindow : window.convertPoint(fromScreen: NSEvent.mouseLocation)
+        let point = sender.convert(windowPoint, from: nil)
+        guard sender.bounds.contains(point) else { return }
+        switch StatusBarInteractionRouter.action(for: event.type, overDeer: cpuIcon.frame.contains(point)) {
         case .toggleCalendar:
-            toggleCalendar(from: sender)
+            toggleCalendar()
         case .showMenu:
-            showContextMenu(from: sender)
+            showContextMenu()
+        case .toggleSystemMonitor:
+            showSystemMonitor(cpuIcon)
         case .ignore:
             break
         }
     }
 
-    private func toggleCalendar(from button: NSStatusBarButton) {
+    private func toggleCalendar() {
         launcherPanelController.close()
         systemMonitorPanelController.close()
         menuController.close()
         clipboardHistoryPanelController.close()
-        popoverController.toggle(relativeTo: button)
+        popoverController.toggle(relativeTo: calendarIcon)
     }
 
-    private func showContextMenu(from button: NSStatusBarButton) {
+    private func showContextMenu() {
         launcherPanelController.close()
         systemMonitorPanelController.close()
         popoverController.close()
         clipboardHistoryPanelController.close()
-        menuController.toggle(relativeTo: button)
+        menuController.toggle(relativeTo: calendarIcon)
     }
 
     private func showManualTranslation() {
@@ -345,20 +437,18 @@ final class StatusBarController: NSObject {
         launcherPanelController.toggle()
     }
 
-    private func showSystemMonitor() {
+    private func showSystemMonitor(_ anchor: StatusBarIconAnchor? = nil) {
         launcherPanelController.close()
         popoverController.close()
         menuController.close()
         clipboardHistoryPanelController.close()
         translationPanelController.close()
-        systemMonitorPanelController.toggle()
+        systemMonitorPanelController.toggle(relativeTo: anchor)
     }
 
     private func showCalendarFromLauncher() {
-        guard let button = statusItem.button else {
-            return
-        }
-        toggleCalendar(from: button)
+        guard calendarIcon.button?.window != nil else { return }
+        toggleCalendar()
     }
 
     private func pasteClipboardHistoryItem(_ item: ClipboardHistoryItem) {

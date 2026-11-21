@@ -4,17 +4,23 @@ import XCTest
 
 final class StatusBarInteractionRouterTests: XCTestCase {
     func testLeftMouseUpTogglesCalendar() {
-        XCTAssertEqual(StatusBarInteractionRouter.action(for: .leftMouseUp), .toggleCalendar)
+        XCTAssertEqual(StatusBarInteractionRouter.action(for: .leftMouseUp, overDeer: false), .toggleCalendar)
     }
 
     func testRightMouseUpShowsMenu() {
-        XCTAssertEqual(StatusBarInteractionRouter.action(for: .rightMouseUp), .showMenu)
+        XCTAssertEqual(StatusBarInteractionRouter.action(for: .rightMouseUp, overDeer: false), .showMenu)
     }
 
-    func testContextMenuContainsTranslationClipboardSettingsUpdateAndQuitItems() {
+    func testDeerOpensMonitorOnlyOnLeftMouseUp() {
+        XCTAssertEqual(StatusBarInteractionRouter.action(for: .leftMouseUp, overDeer: true), .toggleSystemMonitor)
+        XCTAssertEqual(StatusBarInteractionRouter.action(for: .rightMouseUp, overDeer: true), .ignore)
+        XCTAssertEqual(StatusBarInteractionRouter.action(for: .leftMouseDown, overDeer: true), .ignore)
+    }
+
+    func testContextMenuIncludesSystemMonitorAlongsideExistingItems() {
         XCTAssertEqual(
             StatusBarMenuContent.items.map(\.title),
-            ["翻译...", "剪贴板历史", "设置...", "检查更新...", "退出 Invoker"]
+            ["翻译...", "剪贴板历史", "系统监控", "设置...", "检查更新...", "退出 Invoker"]
         )
     }
 
@@ -37,7 +43,7 @@ final class StatusBarInteractionRouterTests: XCTestCase {
     }
 
     func testOtherEventsAreIgnored() {
-        XCTAssertEqual(StatusBarInteractionRouter.action(for: .leftMouseDown), .ignore)
+        XCTAssertEqual(StatusBarInteractionRouter.action(for: .leftMouseDown, overDeer: false), .ignore)
     }
 
     func testPopoverGeometryKeepsArrowAlignedWhenPanelIsClampedToRightEdge() {
@@ -49,5 +55,21 @@ final class StatusBarInteractionRouterTests: XCTestCase {
 
         XCTAssertEqual(layout.origin.x, 1326 - CalendarPopoverMetrics.shadowPadding, accuracy: 0.001)
         XCTAssertEqual(layout.arrowCenterX, 138, accuracy: 0.001)
+    }
+
+    func testMonitorPopoverUsesItsOwnSizeOnTheClickedDisplay() {
+        let screen = CGRect(x: -1440, y: 180, width: 1440, height: 870)
+        let size = CGSize(width: 520, height: 400)
+        // The button is in the middle, near the left edge, then near the right edge.
+        for (buttonX, expectedX) in [(-800.0, -1048.0), (-1420.0, -1434.0), (-50.0, -526.0)] {
+            let button = CGRect(x: buttonX, y: screen.maxY, width: 24, height: 24)
+            let layout = CalendarPopoverPresentationGeometry.layout(
+                buttonRectOnScreen: button, screenFrame: screen, panelSize: size,
+                shadowPadding: 0, arrowHorizontalMargin: 23
+            )
+            XCTAssertEqual(layout.origin.x, expectedX, accuracy: 0.001)
+            XCTAssertEqual(layout.origin.y + size.height, button.minY - 4, accuracy: 0.001)
+            XCTAssertEqual(layout.origin.x + layout.arrowCenterX, button.midX, accuracy: 0.001)
+        }
     }
 }

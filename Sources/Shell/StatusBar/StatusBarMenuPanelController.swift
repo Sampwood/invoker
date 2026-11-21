@@ -9,6 +9,7 @@ final class StatusBarMenuPanelController {
     private let settingsAction: () -> Void
     private let checkForUpdatesAction: () -> Void
     private var panel: NSPanel?
+    private weak var statusAnchor: StatusBarIconAnchor?
     private var localEventMonitor: Any?
     private var globalEventMonitor: Any?
     private var resignActiveObserver: NSObjectProtocol?
@@ -31,26 +32,30 @@ final class StatusBarMenuPanelController {
         panel?.isVisible == true
     }
 
-    func toggle(relativeTo button: NSStatusBarButton) {
+    func toggle(relativeTo anchor: StatusBarIconAnchor) {
         if isShown {
             close()
         } else {
-            show(relativeTo: button)
+            show(relativeTo: anchor)
         }
     }
 
-    private func show(relativeTo button: NSStatusBarButton) {
+    private func show(relativeTo anchor: StatusBarIconAnchor) {
         let panel = panel ?? makePanel()
         self.panel = panel
 
-        let origin = presentationOrigin(relativeTo: button)
+        let origin = presentationOrigin(relativeTo: anchor)
         panel.setFrameOrigin(origin)
         panel.orderFrontRegardless()
+        statusAnchor = anchor
+        anchor.button?.state = .on
         installDismissHandlers()
     }
 
     func close() {
         panel?.orderOut(nil)
+        statusAnchor?.button?.state = .off
+        statusAnchor = nil
         removeDismissHandlers()
     }
 
@@ -102,13 +107,11 @@ final class StatusBarMenuPanelController {
         return panel
     }
 
-    private func presentationOrigin(relativeTo button: NSStatusBarButton) -> CGPoint {
-        guard let window = button.window else {
+    private func presentationOrigin(relativeTo anchor: StatusBarIconAnchor) -> CGPoint {
+        guard let buttonRectOnScreen = anchor.popoverRect, let window = anchor.button?.window else {
             return .zero
         }
 
-        let buttonRectInWindow = button.convert(button.bounds, to: nil)
-        let buttonRectOnScreen = window.convertToScreen(buttonRectInWindow)
         let screenFrame = window.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? .zero
 
         let preferredBodyX = buttonRectOnScreen.minX

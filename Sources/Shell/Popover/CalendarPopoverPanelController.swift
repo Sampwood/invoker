@@ -8,34 +8,37 @@ final class CalendarPopoverPanelController {
     private var localEventMonitor: Any?
     private var globalEventMonitor: Any?
     private var resignActiveObserver: NSObjectProtocol?
-    private weak var statusButton: NSStatusBarButton?
+    private weak var statusAnchor: StatusBarIconAnchor?
 
     var isShown: Bool {
         panel?.isVisible == true
     }
 
-    func toggle(relativeTo button: NSStatusBarButton) {
+    func toggle(relativeTo anchor: StatusBarIconAnchor) {
         if isShown {
             close()
         } else {
-            show(relativeTo: button)
+            show(relativeTo: anchor)
         }
     }
 
-    private func show(relativeTo button: NSStatusBarButton) {
+    private func show(relativeTo anchor: StatusBarIconAnchor) {
         let panel = panel ?? makePanel()
         self.panel = panel
-        statusButton = button
+        statusAnchor = anchor
 
-        let layout = presentationLayout(relativeTo: button, for: panel.frame.size)
+        let layout = presentationLayout(relativeTo: anchor, for: panel.frame.size)
         presentationState.arrowCenterX = layout.arrowCenterX
         panel.setFrameOrigin(layout.origin)
         panel.orderFrontRegardless()
+        anchor.button?.state = .on
         installDismissHandlers()
     }
 
     func close() {
         panel?.orderOut(nil)
+        statusAnchor?.button?.state = .off
+        statusAnchor = nil
         removeDismissHandlers()
     }
 
@@ -60,16 +63,14 @@ final class CalendarPopoverPanelController {
         return panel
     }
 
-    private func presentationLayout(relativeTo button: NSStatusBarButton, for size: NSSize) -> CalendarPopoverPresentationLayout {
-        guard let window = button.window else {
+    private func presentationLayout(relativeTo anchor: StatusBarIconAnchor, for size: NSSize) -> CalendarPopoverPresentationLayout {
+        guard let buttonRectOnScreen = anchor.popoverRect, let window = anchor.button?.window else {
             return CalendarPopoverPresentationLayout(
                 origin: .zero,
                 arrowCenterX: CalendarPopoverMetrics.panelWidth / 2
             )
         }
 
-        let buttonRectInWindow = button.convert(button.bounds, to: nil)
-        let buttonRectOnScreen = window.convertToScreen(buttonRectInWindow)
         let screenFrame = window.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? .zero
 
         return CalendarPopoverPresentationGeometry.layout(
@@ -113,11 +114,9 @@ final class CalendarPopoverPanelController {
             return false
         }
 
-        if let statusButton, event.window === statusButton.window {
-            let pointInButton = statusButton.convert(event.locationInWindow, from: nil)
-            if statusButton.bounds.contains(pointInButton) {
-                return false
-            }
+        if let statusAnchor, let button = statusAnchor.button, event.window === button.window,
+           statusAnchor.frame.contains(button.convert(event.locationInWindow, from: nil)) {
+            return false
         }
 
         return true
