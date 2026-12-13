@@ -7,20 +7,27 @@ final class StatusBarInteractionRouterTests: XCTestCase {
         XCTAssertEqual(StatusBarInteractionRouter.action(for: .leftMouseUp, overDeer: false), .toggleCalendar)
     }
 
-    func testRightMouseUpShowsMenu() {
+    func testRightMouseUpShowsMenuOnEitherIcon() {
         XCTAssertEqual(StatusBarInteractionRouter.action(for: .rightMouseUp, overDeer: false), .showMenu)
+        XCTAssertEqual(StatusBarInteractionRouter.action(for: .rightMouseUp, overDeer: true), .showMenu)
     }
 
     func testDeerOpensMonitorOnlyOnLeftMouseUp() {
         XCTAssertEqual(StatusBarInteractionRouter.action(for: .leftMouseUp, overDeer: true), .toggleSystemMonitor)
-        XCTAssertEqual(StatusBarInteractionRouter.action(for: .rightMouseUp, overDeer: true), .ignore)
         XCTAssertEqual(StatusBarInteractionRouter.action(for: .leftMouseDown, overDeer: true), .ignore)
     }
 
-    func testContextMenuIncludesSystemMonitorAlongsideExistingItems() {
+    func testKeyboardAndAccessibilityActivationOpenMenuRegardlessOfPointerPosition() {
+        for eventType: NSEvent.EventType? in [nil, .keyDown, .keyUp] {
+            XCTAssertEqual(StatusBarInteractionRouter.action(for: eventType, overDeer: false), .showAccessibilityMenu)
+            XCTAssertEqual(StatusBarInteractionRouter.action(for: eventType, overDeer: true), .showAccessibilityMenu)
+        }
+    }
+
+    func testContextMenuListsApplicationCommands() {
         XCTAssertEqual(
             StatusBarMenuContent.items.map(\.title),
-            ["翻译...", "剪贴板历史", "系统监控", "设置...", "检查更新...", "退出 Invoker"]
+            ["翻译...", "剪贴板历史", "屏幕常亮", "设置...", "检查更新...", "退出 Invoker"]
         )
     }
 

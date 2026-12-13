@@ -1,17 +1,15 @@
 import AppKit
+import IOKit.pwr_mgt
 
-// Each half has its own accessibility action and popover anchor. AppKit draws the single visible button.
 @MainActor
-final class StatusBarIconAnchor: NSAccessibilityElement, NSViewToolTipOwner {
+final class StatusBarIconAnchor: NSObject, NSViewToolTipOwner {
     weak var button: NSStatusBarButton?
     private let edge: CGRectEdge
     var toolTip: String
-    private let press: @MainActor @Sendable () -> Void
 
-    init(edge: CGRectEdge, toolTip: String, press: @escaping @MainActor @Sendable () -> Void) {
+    init(edge: CGRectEdge, toolTip: String) {
         self.edge = edge
         self.toolTip = toolTip
-        self.press = press
         super.init()
     }
 
@@ -31,11 +29,6 @@ final class StatusBarIconAnchor: NSAccessibilityElement, NSViewToolTipOwner {
         return screenRect.divided(atDistance: iconWidth, from: edge).slice
     }
 
-    override func accessibilityPerformPress() -> Bool {
-        MainActor.assumeIsolated(press)
-        return true
-    }
-
     func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint,
               userData: UnsafeMutableRawPointer?) -> String { toolTip }
 }
@@ -43,14 +36,10 @@ final class StatusBarIconAnchor: NSAccessibilityElement, NSViewToolTipOwner {
 @MainActor
 final class StatusBarController: NSObject {
     private let statusItem: NSStatusItem
-    private lazy var calendarIcon = StatusBarIconAnchor(edge: .minXEdge, toolTip: "Invoker Calendar") { [weak self] in
-        self?.toggleCalendar()
-    }
-    private lazy var cpuIcon: StatusBarIconAnchor = StatusBarIconAnchor(edge: .maxXEdge, toolTip: "CPU 正在采样") { [weak self] in
-        guard let self else { return }
-        showSystemMonitor(cpuIcon)
-    }
+    private let calendarIcon = StatusBarIconAnchor(edge: .minXEdge, toolTip: "Invoker Calendar")
+    private let cpuIcon = StatusBarIconAnchor(edge: .maxXEdge, toolTip: "CPU 正在采样")
     private let cpuSampler = CPUUsageSampler()
+    private var displayAwakeAssertionID: IOPMAssertionID?
     private var deerFrame = CPUDeerIcon.frames[CPUDeerGait.waiting.rawValue][0]
     private var statusImages: [NSImage: NSImage] = [:]
     private lazy var deerAnimator = CPUDeerAnimator { [weak self] frame in
@@ -108,7 +97,7 @@ final class StatusBarController: NSObject {
             systemImage: "waveform.path.ecg",
             shortcut: nil,
             action: { [weak self] in
-                self?.showSystemMonitor()
+                self?.toggleSystemMonitor()
             }
         ),
         LauncherCommand(
@@ -197,7 +186,7 @@ final class StatusBarController: NSObject {
         self?.pasteClipboardHistoryItem(item)
     }
     private lazy var systemMonitorPanelController = SystemMonitorPanelController(
-        cpuSampler: cpuSampler, toggleAnchor: cpuIcon
+        cpuSampler: cpuSampler, anchor: cpuIcon
     )
     private lazy var menuController = StatusBarMenuPanelController(
         translationAction: { [weak self] in
@@ -206,8 +195,8 @@ final class StatusBarController: NSObject {
         clipboardHistoryAction: { [weak self] in
             self?.showClipboardHistory()
         },
-        systemMonitorAction: { [weak self] in
-            self?.showSystemMonitor()
+        displayAwakeAction: { [weak self] in
+            self?.toggleDisplayAwake()
         },
         settingsAction: { [weak self] in
             self?.showTranslationSettings()
@@ -251,7 +240,7 @@ final class StatusBarController: NSObject {
             deerAnimator.update(usage: usage)
             let reading = cpuSampler.latestUsage.map { "CPU \(Int(($0 * 100).rounded()))%" } ?? "CPU 正在采样"
             cpuIcon.toolTip = reading
-            cpuIcon.setAccessibilityValue(reading)
+            statusItem.button?.setAccessibilityValue(reading)
             systemMonitorPanelController.refreshIfVisible()
         }
         cpuSampler.start()
@@ -263,8 +252,50 @@ final class StatusBarController: NSObject {
     }
 
     func stopMonitoring() {
+        _ = releaseDisplayAwakeAssertion()
         cpuSampler.stop()
         clipboardHistoryStore.stopMonitoring()
+    }
+
+    private func acquireDisplayAwakeAssertion() -> IOReturn {
+        guard displayAwakeAssertionID == nil else { return kIOReturnSuccess }
+
+        var assertionID = IOPMAssertionID(kIOPMNullAssertionID)
+        // The SDK's CFSTR assertion type macro is unavailable in Swift.
+        let result = IOPMAssertionCreateWithName(
+            "PreventUserIdleDisplaySleep" as CFString,
+            IOPMAssertionLevel(kIOPMAssertionLevelOn),
+            "Invoker: Keep Display Awake" as CFString,
+            &assertionID
+        )
+        if result == kIOReturnSuccess {
+            displayAwakeAssertionID = assertionID
+        }
+        return result
+    }
+
+    private func releaseDisplayAwakeAssertion() -> IOReturn {
+        guard let assertionID = displayAwakeAssertionID else { return kIOReturnSuccess }
+
+        let result = IOPMAssertionRelease(assertionID)
+        if result == kIOReturnSuccess {
+            displayAwakeAssertionID = nil
+        }
+        return result
+    }
+
+    @objc private func toggleDisplayAwake() {
+        let wasEnabled = displayAwakeAssertionID != nil
+        let result = wasEnabled ? releaseDisplayAwakeAssertion() : acquireDisplayAwakeAssertion()
+        guard result != kIOReturnSuccess else { return }
+
+        let alert = NSAlert()
+        alert.messageText = wasEnabled ? "无法关闭屏幕常亮" : "无法开启屏幕常亮"
+        alert.informativeText = "macOS 未能更新常亮状态。请稍后重试。"
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "好")
+        NSApp.activate()
+        alert.runModal()
     }
 
     private func configureStatusItem() {
@@ -272,16 +303,11 @@ final class StatusBarController: NSObject {
             return
         }
 
-        for icon in [calendarIcon, cpuIcon] {
-            icon.button = button
-            icon.setAccessibilityParent(button)
-            icon.setAccessibilityRole(.button)
-        }
-        calendarIcon.setAccessibilityLabel("日历")
-        cpuIcon.setAccessibilityLabel("系统监控")
-        button.setAccessibilityRole(.group)
-        button.setAccessibilityLabel("Invoker")
-        button.setAccessibilityChildren([calendarIcon, cpuIcon])
+        calendarIcon.button = button
+        cpuIcon.button = button
+        button.setAccessibilityLabel("Invoker，日历与系统监控")
+        button.setAccessibilityValue(cpuIcon.toolTip)
+        button.setAccessibilityHelp("按下后选择日历、系统监控或屏幕常亮")
         button.target = self
         button.action = #selector(handleStatusItemClick(_:))
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -296,7 +322,6 @@ final class StatusBarController: NSObject {
         guard let button = statusItem.button else { return }
         button.removeAllToolTips()
         for icon in [calendarIcon, cpuIcon] {
-            icon.setAccessibilityFrameInParentSpace(icon.frame)
             button.addToolTip(icon.frame, owner: icon, userData: nil)
         }
     }
@@ -346,23 +371,53 @@ final class StatusBarController: NSObject {
     }
 
     @objc private func handleStatusItemClick(_ sender: NSStatusBarButton) {
-        guard let event = NSApp.currentEvent, let window = sender.window else { return }
-        let windowPoint = event.window === window ? event.locationInWindow : window.convertPoint(fromScreen: NSEvent.mouseLocation)
-        let point = sender.convert(windowPoint, from: nil)
-        guard sender.bounds.contains(point) else { return }
-        switch StatusBarInteractionRouter.action(for: event.type, overDeer: cpuIcon.frame.contains(point)) {
+        let event = NSApp.currentEvent
+        var overDeer = false
+        if let event, event.type == .leftMouseUp || event.type == .rightMouseUp {
+            guard let window = sender.window else { return }
+            let windowPoint = event.window === window ? event.locationInWindow : window.convertPoint(fromScreen: NSEvent.mouseLocation)
+            let point = sender.convert(windowPoint, from: nil)
+            guard sender.bounds.contains(point) else { return }
+            overDeer = cpuIcon.frame.contains(point)
+        }
+        switch StatusBarInteractionRouter.action(for: event?.type, overDeer: overDeer) {
         case .toggleCalendar:
             toggleCalendar()
         case .showMenu:
             showContextMenu()
         case .toggleSystemMonitor:
-            showSystemMonitor(cpuIcon)
+            toggleSystemMonitor()
+        case .showAccessibilityMenu:
+            // Let AXPress return before AppKit enters menu tracking.
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(200)) { [weak self] in
+                self?.showAccessibilityMenu()
+            }
         case .ignore:
             break
         }
     }
 
-    private func toggleCalendar() {
+    private func showAccessibilityMenu() {
+        guard let button = statusItem.button, button.window != nil else { return }
+        let menu = NSMenu()
+        menu.addItem(withTitle: "打开日历", action: #selector(toggleCalendar), keyEquivalent: "").target = self
+        menu.addItem(
+            withTitle: "系统监控 · \(cpuIcon.toolTip)",
+            action: #selector(toggleSystemMonitor),
+            keyEquivalent: ""
+        ).target = self
+        let displayAwakeItem = menu.addItem(
+            withTitle: StatusBarMenuContent.displayAwake.title,
+            action: #selector(toggleDisplayAwake),
+            keyEquivalent: ""
+        )
+        displayAwakeItem.target = self
+        displayAwakeItem.state = displayAwakeAssertionID == nil ? .off : .on
+        let origin = NSPoint(x: button.bounds.minX, y: button.isFlipped ? button.bounds.maxY : button.bounds.minY)
+        menu.popUp(positioning: nil, at: origin, in: button)
+    }
+
+    @objc private func toggleCalendar() {
         launcherPanelController.close()
         systemMonitorPanelController.close()
         menuController.close()
@@ -375,7 +430,7 @@ final class StatusBarController: NSObject {
         systemMonitorPanelController.close()
         popoverController.close()
         clipboardHistoryPanelController.close()
-        menuController.toggle(relativeTo: calendarIcon)
+        menuController.toggle(relativeTo: calendarIcon, isDisplayAwake: displayAwakeAssertionID != nil)
     }
 
     private func showManualTranslation() {
@@ -437,13 +492,13 @@ final class StatusBarController: NSObject {
         launcherPanelController.toggle()
     }
 
-    private func showSystemMonitor(_ anchor: StatusBarIconAnchor? = nil) {
+    @objc private func toggleSystemMonitor() {
         launcherPanelController.close()
         popoverController.close()
         menuController.close()
         clipboardHistoryPanelController.close()
         translationPanelController.close()
-        systemMonitorPanelController.toggle(relativeTo: anchor)
+        systemMonitorPanelController.toggle()
     }
 
     private func showCalendarFromLauncher() {

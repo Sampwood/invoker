@@ -3,7 +3,8 @@ import SwiftUI
 struct StatusBarMenuView: View {
     let translationAction: () -> Void
     let clipboardHistoryAction: () -> Void
-    let systemMonitorAction: () -> Void
+    let isDisplayAwake: Bool
+    let displayAwakeAction: () -> Void
     let settingsAction: () -> Void
     let checkForUpdatesAction: () -> Void
     let quitAction: () -> Void
@@ -38,7 +39,11 @@ struct StatusBarMenuView: View {
         VStack(spacing: 0) {
             StatusBarMenuRow(title: StatusBarMenuContent.items[0].title, action: translationAction)
             StatusBarMenuRow(title: StatusBarMenuContent.items[1].title, action: clipboardHistoryAction)
-            StatusBarMenuRow(title: StatusBarMenuContent.items[2].title, action: systemMonitorAction)
+            StatusBarMenuRow(
+                title: StatusBarMenuContent.displayAwake.title,
+                isChecked: isDisplayAwake,
+                action: displayAwakeAction
+            )
             StatusBarMenuRow(title: StatusBarMenuContent.items[3].title, action: settingsAction)
             StatusBarMenuRow(title: StatusBarMenuContent.items[4].title, action: checkForUpdatesAction)
             StatusBarMenuRow(title: StatusBarMenuContent.items[5].title, action: quitAction)
@@ -61,6 +66,7 @@ private struct StatusBarMenuRow: View {
     @State private var isHovered = false
 
     let title: String
+    var isChecked = false
     let action: () -> Void
 
     var body: some View {
@@ -72,6 +78,13 @@ private struct StatusBarMenuRow: View {
                     .lineLimit(1)
 
                 Spacer(minLength: 0)
+
+                if isChecked {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: StatusBarMenuMetrics.textFontSize, weight: .medium))
+                        .foregroundStyle(Color.black.opacity(0.82))
+                        .accessibilityHidden(true)
+                }
             }
             .frame(
                 width: StatusBarMenuMetrics.bodyWidth
@@ -89,6 +102,7 @@ private struct StatusBarMenuRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isChecked ? .isSelected : [])
         .onHover { isHovered = $0 }
     }
 }

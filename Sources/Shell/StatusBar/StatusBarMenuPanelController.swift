@@ -5,7 +5,7 @@ import SwiftUI
 final class StatusBarMenuPanelController {
     private let translationAction: () -> Void
     private let clipboardHistoryAction: () -> Void
-    private let systemMonitorAction: () -> Void
+    private let displayAwakeAction: () -> Void
     private let settingsAction: () -> Void
     private let checkForUpdatesAction: () -> Void
     private var panel: NSPanel?
@@ -17,13 +17,13 @@ final class StatusBarMenuPanelController {
     init(
         translationAction: @escaping () -> Void,
         clipboardHistoryAction: @escaping () -> Void,
-        systemMonitorAction: @escaping () -> Void,
+        displayAwakeAction: @escaping () -> Void,
         settingsAction: @escaping () -> Void,
         checkForUpdatesAction: @escaping () -> Void
     ) {
         self.translationAction = translationAction
         self.clipboardHistoryAction = clipboardHistoryAction
-        self.systemMonitorAction = systemMonitorAction
+        self.displayAwakeAction = displayAwakeAction
         self.settingsAction = settingsAction
         self.checkForUpdatesAction = checkForUpdatesAction
     }
@@ -32,17 +32,24 @@ final class StatusBarMenuPanelController {
         panel?.isVisible == true
     }
 
-    func toggle(relativeTo anchor: StatusBarIconAnchor) {
+    func toggle(relativeTo anchor: StatusBarIconAnchor, isDisplayAwake: Bool) {
         if isShown {
             close()
         } else {
-            show(relativeTo: anchor)
+            show(relativeTo: anchor, isDisplayAwake: isDisplayAwake)
         }
     }
 
-    private func show(relativeTo anchor: StatusBarIconAnchor) {
+    private func show(relativeTo anchor: StatusBarIconAnchor, isDisplayAwake: Bool) {
         let panel = panel ?? makePanel()
         self.panel = panel
+
+        let menuView = makeMenuView(isDisplayAwake: isDisplayAwake)
+        if let hostingView = panel.contentView as? NSHostingView<StatusBarMenuView> {
+            hostingView.rootView = menuView
+        } else {
+            panel.contentView = NSHostingView(rootView: menuView)
+        }
 
         let origin = presentationOrigin(relativeTo: anchor)
         panel.setFrameOrigin(origin)
@@ -76,35 +83,37 @@ final class StatusBarMenuPanelController {
         panel.hasShadow = false
         panel.level = .popUpMenu
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
-        panel.contentView = NSHostingView(
-            rootView: StatusBarMenuView(
-                translationAction: { [weak self] in
-                    self?.close()
-                    self?.translationAction()
-                },
-                clipboardHistoryAction: { [weak self] in
-                    self?.close()
-                    self?.clipboardHistoryAction()
-                },
-                systemMonitorAction: { [weak self] in
-                    self?.close()
-                    self?.systemMonitorAction()
-                },
-                settingsAction: { [weak self] in
-                    self?.close()
-                    self?.settingsAction()
-                },
-                checkForUpdatesAction: { [weak self] in
-                    self?.close()
-                    self?.checkForUpdatesAction()
-                },
-                quitAction: { [weak self] in
-                    self?.close()
-                    NSApp.terminate(nil)
-                }
-            )
-        )
         return panel
+    }
+
+    private func makeMenuView(isDisplayAwake: Bool) -> StatusBarMenuView {
+        StatusBarMenuView(
+            translationAction: { [weak self] in
+                self?.close()
+                self?.translationAction()
+            },
+            clipboardHistoryAction: { [weak self] in
+                self?.close()
+                self?.clipboardHistoryAction()
+            },
+            isDisplayAwake: isDisplayAwake,
+            displayAwakeAction: { [weak self] in
+                self?.close()
+                self?.displayAwakeAction()
+            },
+            settingsAction: { [weak self] in
+                self?.close()
+                self?.settingsAction()
+            },
+            checkForUpdatesAction: { [weak self] in
+                self?.close()
+                self?.checkForUpdatesAction()
+            },
+            quitAction: { [weak self] in
+                self?.close()
+                NSApp.terminate(nil)
+            }
+        )
     }
 
     private func presentationOrigin(relativeTo anchor: StatusBarIconAnchor) -> CGPoint {
