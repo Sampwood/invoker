@@ -12,7 +12,9 @@ struct LauncherApplicationScanner: Sendable {
     var roots: [URL] = [
         URL(fileURLWithPath: "/Applications"),
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications"),
-        URL(fileURLWithPath: "/System/Applications")
+        URL(fileURLWithPath: "/System/Applications"),
+        // Safari's link in /Applications can be hidden, so scan its system directory directly.
+        URL(fileURLWithPath: "/System/Cryptexes/App/System/Applications")
     ]
 
     func scan() -> [LauncherApplication] {
