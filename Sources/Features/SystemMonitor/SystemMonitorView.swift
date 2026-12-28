@@ -5,7 +5,7 @@ struct SystemMonitorView: View {
     @ObservedObject var viewModel: SystemMonitorViewModel
 
     let openCachesAction: () -> Void
-    var arrowCenterX: CGFloat?
+    var arrowCenterX: CGFloat = 0
 
     var body: some View {
         let snapshot = viewModel.snapshot
@@ -25,17 +25,15 @@ struct SystemMonitorView: View {
         .background {
             panelShape.fill(fill)
                 .overlay { panelShape.strokeBorder(border, lineWidth: 1) }
-                .padding(.top, arrowCenterX == nil ? 0 : CalendarPopoverMetrics.arrowHeight - CalendarPopoverMetrics.arrowBodyOverlap)
+                .padding(.top, CalendarPopoverMetrics.arrowHeight - CalendarPopoverMetrics.arrowBodyOverlap)
         }
         .overlay(alignment: .topLeading) {
-            if let arrowCenterX {
-                CalendarPopoverArrowShape().fill(fill)
-                    .overlay { CalendarPopoverArrowStrokeShape().stroke(border, lineWidth: 1) }
-                    .frame(width: CalendarPopoverMetrics.arrowWidth, height: CalendarPopoverMetrics.arrowHeight)
-                    .offset(x: arrowCenterX - CalendarPopoverMetrics.arrowWidth / 2)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
+            CalendarPopoverArrowShape().fill(fill)
+                .overlay { CalendarPopoverArrowStrokeShape().stroke(border, lineWidth: 1) }
+                .frame(width: CalendarPopoverMetrics.arrowWidth, height: CalendarPopoverMetrics.arrowHeight)
+                .offset(x: arrowCenterX - CalendarPopoverMetrics.arrowWidth / 2)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
     }
 

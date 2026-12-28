@@ -4,8 +4,7 @@ import SwiftUI
 @MainActor
 final class SystemMonitorPanelController {
     private let viewModel: SystemMonitorViewModel
-    private weak var toggleAnchor: StatusBarIconAnchor?
-    private weak var presentedFrom: StatusBarIconAnchor?
+    private let anchor: StatusBarIconAnchor
     private var panel: NSPanel?
     private lazy var contentView = NSHostingView(rootView: SystemMonitorView(
         viewModel: viewModel,
@@ -15,9 +14,9 @@ final class SystemMonitorPanelController {
     private var globalEventMonitor: Any?
     private var resignActiveObserver: NSObjectProtocol?
 
-    init(cpuSampler: CPUUsageSampler, toggleAnchor: StatusBarIconAnchor?) {
+    init(cpuSampler: CPUUsageSampler, anchor: StatusBarIconAnchor) {
         viewModel = SystemMonitorViewModel(cpuSampler: cpuSampler)
-        self.toggleAnchor = toggleAnchor
+        self.anchor = anchor
     }
 
     func refreshIfVisible() {
@@ -28,41 +27,40 @@ final class SystemMonitorPanelController {
         panel?.isVisible == true
     }
 
-    func toggle(relativeTo anchor: StatusBarIconAnchor?) {
+    func toggle() {
         if isShown {
             close()
         } else {
-            show(relativeTo: anchor)
+            show()
         }
     }
 
     func close() {
-        panel?.orderOut(nil)
-        presentedFrom?.button?.state = .off
-        presentedFrom = nil
+        if isShown {
+            panel?.orderOut(nil)
+            anchor.button?.state = .off
+        }
         removeDismissHandlers()
     }
 
-    private func show(relativeTo anchor: StatusBarIconAnchor?) {
+    private func show() {
+        guard let rect = anchor.popoverRect, let screen = anchor.button?.window?.screen else {
+            return
+        }
+
         let panel = panel ?? makePanel()
         self.panel = panel
         viewModel.refresh()
-        if let anchor, let rect = anchor.popoverRect, let screen = anchor.button?.window?.screen {
-            presentedFrom = anchor
-            let layout = CalendarPopoverPresentationGeometry.layout(
-                buttonRectOnScreen: rect,
-                screenFrame: screen.visibleFrame,
-                panelSize: panel.frame.size,
-                shadowPadding: 0,
-                arrowHorizontalMargin: SystemMonitorView.cornerRadius + CalendarPopoverMetrics.arrowWidth / 2
-            )
-            contentView.rootView.arrowCenterX = layout.arrowCenterX
-            panel.setFrameOrigin(layout.origin)
-            anchor.button?.state = .on
-        } else {
-            contentView.rootView.arrowCenterX = nil
-            panel.setFrameOrigin(centeredPresentationOrigin(for: panel.frame.size))
-        }
+        let layout = CalendarPopoverPresentationGeometry.layout(
+            buttonRectOnScreen: rect,
+            screenFrame: screen.visibleFrame,
+            panelSize: panel.frame.size,
+            shadowPadding: 0,
+            arrowHorizontalMargin: SystemMonitorView.cornerRadius + CalendarPopoverMetrics.arrowWidth / 2
+        )
+        contentView.rootView.arrowCenterX = layout.arrowCenterX
+        panel.setFrameOrigin(layout.origin)
+        anchor.button?.state = .on
         panel.invalidateShadow()
         panel.orderFrontRegardless()
         installDismissHandlers()
@@ -90,14 +88,6 @@ final class SystemMonitorPanelController {
             return
         }
         NSWorkspace.shared.activateFileViewerSelecting([url])
-    }
-
-    private func centeredPresentationOrigin(for panelSize: NSSize) -> CGPoint {
-        let screenFrame = NSScreen.main?.visibleFrame ?? .zero
-        return CGPoint(
-            x: screenFrame.midX - panelSize.width / 2,
-            y: screenFrame.midY - panelSize.height / 2
-        )
     }
 
     private func installDismissHandlers() {
@@ -128,7 +118,7 @@ final class SystemMonitorPanelController {
     }
 
     private func isToggleClick(_ event: NSEvent) -> Bool {
-        guard event.type == .leftMouseDown, let buttonRect = toggleAnchor?.screenRect else { return false }
+        guard event.type == .leftMouseDown, let buttonRect = anchor.screenRect else { return false }
         let point = event.window?.convertPoint(toScreen: event.locationInWindow) ?? event.locationInWindow
         return buttonRect.contains(point)
     }
