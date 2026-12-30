@@ -39,6 +39,12 @@
 		1A2B3C4D5E6F700000000094 /* UpdateChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F700000000095 /* UpdateChecker.swift */; };
 		1A2B3C4D5E6F700000000147 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 1A2B3C4D5E6F700000000149 /* Sparkle */; };
 		1A2B3C4D5E6F700000000097 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F700000000098 /* Assets.xcassets */; };
+		C7A000000000000000000101 /* ChinaHolidays.json in Resources */ = {isa = PBXBuildFile; fileRef = C7A000000000000000000001 /* ChinaHolidays.json */; };
+		C7A000000000000000000102 /* CalendarHolidayLocalization.csv in Resources */ = {isa = PBXBuildFile; fileRef = C7A000000000000000000003 /* CalendarHolidayLocalization.csv */; };
+		C7A000000000000000000103 /* CalendarHolidayStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7A000000000000000000002 /* CalendarHolidayStore.swift */; };
+		C7A000000000000000000104 /* CalendarHolidayViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7A000000000000000000004 /* CalendarHolidayViewModelTests.swift */; };
+		C7A000000000000000000105 /* ChinaHolidays.json in Resources */ = {isa = PBXBuildFile; fileRef = C7A000000000000000000001 /* ChinaHolidays.json */; };
+		C7A000000000000000000106 /* CalendarHolidayLocalization.csv in Resources */ = {isa = PBXBuildFile; fileRef = C7A000000000000000000003 /* CalendarHolidayLocalization.csv */; };
 		1A2B3C4D5E6F700000000099 /* AIConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F700000000102 /* AIConfiguration.swift */; };
 		1A2B3C4D5E6F700000000100 /* TranslationSecretFileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F700000000103 /* TranslationSecretFileStore.swift */; };
 		1A2B3C4D5E6F700000000101 /* AIConfigurationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F700000000104 /* AIConfigurationTests.swift */; };
@@ -131,6 +137,10 @@
 		1A2B3C4D5E6F700000000092 /* GlobalInputSourceLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalInputSourceLock.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F700000000095 /* UpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateChecker.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F700000000098 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		C7A000000000000000000001 /* ChinaHolidays.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ChinaHolidays.json; sourceTree = "<group>"; };
+		C7A000000000000000000002 /* CalendarHolidayStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarHolidayStore.swift; sourceTree = "<group>"; };
+		C7A000000000000000000003 /* CalendarHolidayLocalization.csv */ = {isa = PBXFileReference; lastKnownFileType = text; path = CalendarHolidayLocalization.csv; sourceTree = "<group>"; };
+		C7A000000000000000000004 /* CalendarHolidayViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarHolidayViewModelTests.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F700000000102 /* AIConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIConfiguration.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F700000000103 /* TranslationSecretFileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationSecretFileStore.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F700000000104 /* AIConfigurationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIConfigurationTests.swift; sourceTree = "<group>"; };
@@ -341,6 +351,8 @@
 			isa = PBXGroup;
 			children = (
 				1A2B3C4D5E6F700000000098 /* Assets.xcassets */,
+				C7A000000000000000000001 /* ChinaHolidays.json */,
+				C7A000000000000000000003 /* CalendarHolidayLocalization.csv */,
 				1A2B3C4D5E6F700000000008 /* Info.plist */,
 			);
 			path = Resources;
@@ -350,6 +362,7 @@
 			isa = PBXGroup;
 			children = (
 				1A2B3C4D5E6F700000000038 /* CalendarDay.swift */,
+				C7A000000000000000000002 /* CalendarHolidayStore.swift */,
 				1A2B3C4D5E6F700000000039 /* CalendarMonthGrid.swift */,
 				1A2B3C4D5E6F700000000040 /* CalendarViewModel.swift */,
 				1A2B3C4D5E6F700000000086 /* CalendarPopoverMetrics.swift */,
@@ -425,6 +438,7 @@
 			isa = PBXGroup;
 			children = (
 				1A2B3C4D5E6F700000000012 /* CalendarViewModelTests.swift */,
+				C7A000000000000000000004 /* CalendarHolidayViewModelTests.swift */,
 				1A2B3C4D5E6F700000000045 /* CalendarDisplayFormatterTests.swift */,
 				1A2B3C4D5E6F700000000058 /* CalendarMonthOutlineBuilderTests.swift */,
 			);
@@ -575,6 +589,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				1A2B3C4D5E6F700000000097 /* Assets.xcassets in Resources */,
+				C7A000000000000000000101 /* ChinaHolidays.json in Resources */,
+				C7A000000000000000000102 /* CalendarHolidayLocalization.csv in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -582,6 +598,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C7A000000000000000000105 /* ChinaHolidays.json in Resources */,
+				C7A000000000000000000106 /* CalendarHolidayLocalization.csv in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -594,6 +612,7 @@
 			files = (
 				1A2B3C4D5E6F700000000001 /* InvokerApp.swift in Sources */,
 				1A2B3C4D5E6F700000000034 /* CalendarDay.swift in Sources */,
+				C7A000000000000000000103 /* CalendarHolidayStore.swift in Sources */,
 				1A2B3C4D5E6F700000000035 /* CalendarMonthGrid.swift in Sources */,
 				1A2B3C4D5E6F700000000036 /* CalendarViewModel.swift in Sources */,
 				1A2B3C4D5E6F700000000037 /* CalendarPopoverView.swift in Sources */,
@@ -661,6 +680,7 @@
 			files = (
 				ABCD00000000000000002000 /* LauncherTests.swift in Sources */,
 				1A2B3C4D5E6F700000000002 /* CalendarViewModelTests.swift in Sources */,
+				C7A000000000000000000104 /* CalendarHolidayViewModelTests.swift in Sources */,
 				1A2B3C4D5E6F700000000043 /* CalendarDisplayFormatterTests.swift in Sources */,
 				1A2B3C4D5E6F700000000057 /* CalendarMonthOutlineBuilderTests.swift in Sources */,
 				1A2B3C4D5E6F700000000055 /* StatusBarInteractionRouterTests.swift in Sources */,

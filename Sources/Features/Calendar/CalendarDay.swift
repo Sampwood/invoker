@@ -6,6 +6,7 @@ struct CalendarDay: Identifiable, Equatable {
     let isInDisplayedMonth: Bool
     let isToday: Bool
     let isSelected: Bool
+    let holiday: CalendarHoliday?
 
     var id: Date {
         date

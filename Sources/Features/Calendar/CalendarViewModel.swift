@@ -6,15 +6,18 @@ final class CalendarViewModel: ObservableObject {
 
     private let calendar: Calendar
     private let todayProvider: () -> Date
+    private let holidayStore: CalendarHolidayStore
 
     init(
         calendar: Calendar = .current,
         todayProvider: @escaping () -> Date = Date.init,
         displayedMonth: Date? = nil,
-        selectedDate: Date? = nil
+        selectedDate: Date? = nil,
+        holidayStore: CalendarHolidayStore = CalendarHolidayStore()
     ) {
         self.calendar = calendar
         self.todayProvider = todayProvider
+        self.holidayStore = holidayStore
 
         let today = calendar.startOfDay(for: todayProvider())
         self.displayedMonth = CalendarViewModel.firstDayOfMonth(
@@ -29,7 +32,6 @@ final class CalendarViewModel: ObservableObject {
         let weekday = calendar.component(.weekday, from: firstDay)
         let leadingDays = (weekday - calendar.firstWeekday + 7) % 7
         let gridStart = calendar.date(byAdding: .day, value: -leadingDays, to: firstDay)!
-        let currentMonth = calendar.component(.month, from: firstDay)
         let today = calendar.startOfDay(for: todayProvider())
 
         let days = (0..<42).map { offset -> CalendarDay in
@@ -39,9 +41,10 @@ final class CalendarViewModel: ObservableObject {
             return CalendarDay(
                 date: normalizedDate,
                 dayNumber: calendar.component(.day, from: normalizedDate),
-                isInDisplayedMonth: calendar.component(.month, from: normalizedDate) == currentMonth,
+                isInDisplayedMonth: calendar.isDate(normalizedDate, equalTo: firstDay, toGranularity: .month),
                 isToday: calendar.isDate(normalizedDate, inSameDayAs: today),
-                isSelected: calendar.isDate(normalizedDate, inSameDayAs: selectedDate)
+                isSelected: calendar.isDate(normalizedDate, inSameDayAs: selectedDate),
+                holiday: holidayStore.holiday(on: normalizedDate, calendar: calendar)
             )
         }
 

@@ -148,8 +148,8 @@ struct CalendarPopoverView: View {
                 .frame(width: CalendarPopoverMetrics.gridWidth, height: CalendarPopoverMetrics.gridHeight)
 
             LazyVGrid(columns: columns, spacing: CalendarPopoverMetrics.rowSpacing) {
-                ForEach(viewModel.monthGrid.weeks.flatMap { $0 }) { day in
-                    dayButton(for: day)
+                ForEach(Array(viewModel.monthGrid.weeks.flatMap { $0 }.enumerated()), id: \.element.id) { index, day in
+                    dayButton(for: day, row: index / 7, column: index % 7)
                 }
             }
             .frame(width: CalendarPopoverMetrics.gridWidth, height: CalendarPopoverMetrics.gridHeight)
@@ -157,27 +157,66 @@ struct CalendarPopoverView: View {
         .frame(width: CalendarPopoverMetrics.gridWidth, height: CalendarPopoverMetrics.gridHeight)
     }
 
-    private func dayButton(for day: CalendarDay) -> some View {
+    private func dayButton(for day: CalendarDay, row: Int, column: Int) -> some View {
         let isHovered = hoveredDayID == day.id
 
         return Button {
             viewModel.select(day.date)
         } label: {
-            Text("\(day.dayNumber)")
-                .font(.system(size: CalendarPopoverMetrics.dayFontSize, weight: .medium, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(textColor(for: day))
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-                .frame(width: CalendarPopoverMetrics.dayTextWidth, height: CalendarPopoverMetrics.dayTextHeight)
-                .background(dayBackground(for: day, isHovered: isHovered))
-                .frame(width: CalendarPopoverMetrics.cellWidth, height: CalendarPopoverMetrics.cellHeight)
+            ZStack {
+                Text("\(day.dayNumber)")
+                    .font(.system(size: CalendarPopoverMetrics.dayFontSize, weight: .medium, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(textColor(for: day))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .frame(width: CalendarPopoverMetrics.dayTextWidth, height: CalendarPopoverMetrics.dayTextHeight)
+
+                if let holiday = day.holiday {
+                    Circle()
+                        .frame(width: 5, height: 5)
+                        .foregroundStyle(markerColor(for: holiday))
+                        .offset(y: 9)
+                }
+            }
+            .frame(width: CalendarPopoverMetrics.dayTextWidth, height: CalendarPopoverMetrics.dayTextHeight)
+            .background(dayBackground(for: day, isHovered: isHovered))
+            .frame(width: CalendarPopoverMetrics.cellWidth, height: CalendarPopoverMetrics.cellHeight)
+            .overlay {
+                if isHovered, let holiday = day.holiday {
+                    Text(holiday.title)
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(Color.black.opacity(0.78))
+                        )
+                        .offset(
+                            x: column == 0 ? 22 : column == 6 ? -22 : 0,
+                            y: row < 2 ? 25 : -25
+                        )
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+            }
+            .zIndex(isHovered ? 10 : 0)
         }
         .buttonStyle(.plain)
         .contentShape(Rectangle())
+        .help(day.holiday?.title ?? "")
         .onHover { isHovered in
             hoveredDayID = isHovered ? day.id : nil
         }
+    }
+
+    private func markerColor(for holiday: CalendarHoliday) -> Color {
+        holiday.kind == .rest
+            ? Color(red: 0.20, green: 0.66, blue: 0.32)
+            : Color.black.opacity(0.52)
     }
 
     private func textColor(for day: CalendarDay) -> Color {
